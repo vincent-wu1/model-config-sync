@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+*.bak-*
+catalog.json
+.DS_Store
+Thumbs.db
