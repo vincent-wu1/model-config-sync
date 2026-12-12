@@ -1,6 +1,6 @@
 ---
 name: model-config-sync
-description: 把 MODEL CONFIG LAB 页面里的最新模型列表同步进 OpenCode、Claude Code、Codex、WorkBuddy、msagent 配置。当用户说“同步模型 / 更新模型列表 / 刷新模型配置 / MODEL CONFIG LAB”，或要求把模型写到 opencode.json、~/.codex/config.toml、~/.claude/settings.json、~/.workbuddy/models.json、~/.msagent/config/config.llms.yml 时使用。
+description: 把 MODEL CONFIG LAB 页面里的最新模型列表同步进 OpenCode、Claude Code、Codex、WorkBuddy、msagent、DeepSeek Harness 六套配置。当用户说“同步模型 / 更新模型列表 / 刷新模型配置 / MODEL CONFIG LAB”，或要求把模型写到 opencode.json、~/.codex/config.toml、~/.claude/settings.json、~/.workbuddy/models.json、~/.msagent/config/config.llms.yml、~/.dsh/profiles/desktop/cordis.patch.yml 时使用。
 license: MIT
 compatibility: opencode
 metadata:
@@ -55,7 +55,7 @@ python scripts/sync_models.py apply --targets all --protocol-policy responses-fi
 python scripts/sync_models.py apply --targets workbuddy --workbuddy-policy family
 ```
 
-`--targets` 支持 `all` 或逗号列表：`opencode,codex,claude,workbuddy,msagent`。每次写入前都会生成带时间戳的 `.bak-YYYYMMDD-HHMMSS` 备份。
+`--targets` 支持 `all` 或逗号列表：`opencode,codex,claude,workbuddy,msagent,deepseek`。每次写入前都会生成带时间戳的 `.bak-YYYYMMDD-HHMMSS` 备份。
 
 3. **校验**：
 
@@ -74,6 +74,7 @@ python scripts/sync_models.py verify
 | Claude Code | `~/.claude/settings.json` | `env.ANTHROPIC_DEFAULT_*`、`modelPicker` | `hooks`、`statusLine`、`theme`、Key、`MAX_THINKING_TOKENS` 之外的 env |
 | WorkBuddy | `~/.workbuddy/models.json` | 整个数组（该文件就是模型列表） | —（先备份） |
 | msagent | `~/.msagent/config/config.llms.yml` | 整个 `llms` 列表 | —（先备份，保留 version 与 default 指向） |
+| DeepSeek Harness | `~/.dsh/profiles/desktop/cordis.patch.yml` | `dsh-llm-pi-ai` 条目的 `models` 列表、`dsh-agent-default-model` 的 `model` | 其它 patch 条目、provider 的 `api`/`baseURL`/`apiKeyEnv`、`contextWindow` 之外的字段 |
 
 详细字段与已知坑见 `references/targets.md`，改动某个目标前读一次。
 
@@ -109,6 +110,7 @@ python scripts/sync_models.py verify
 - **Codex**：只收录「策略偏好 Responses 且支持 responses」的模型（Codex 只有 Responses 传输）。
 - **Claude Code**：只收录 `anthropic = true` 且 **anthropic 协议下 tool 调用可用** 的模型，写入 `modelPicker`；与协议策略无关。四个档位优先沿用现有映射，失效才按上下文/输出能力补齐。
 - **WorkBuddy / msagent**：按各自策略筛选，且只保留 chat 能力可用的模型。msagent 额外保留一条 `alias: default`，优先沿用原 default 指向的模型，失效则取第一个；Key 通过 `api_key_env` 引用，默认 `CODEASIER_API_KEY`（可用 `--msagent-key-env` 改名）。
+- **DeepSeek Harness**：按 provider 的 `api` 字段决定协议（含 `responses` → Responses，否则 Chat），只写入该协议可用且工具调用通过的模型；`dsh-agent-default-model` 指向的模型失效时自动改成列表第一个。不改 `api`、`baseURL`、`apiKeyEnv` 和其它 patch 条目。
 
 模型带 `[1m]` 后缀仅当其上下文 ≥ 1,000,000，避免给 500k 模型强行套长上下文别名。
 

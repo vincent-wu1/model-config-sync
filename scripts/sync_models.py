@@ -728,6 +728,99 @@ def apply_msagent(catalog: dict, args) -> list[str]:
     ]
 
 
+# ---------------------------------------------------------------- apply: DeepSeek Harness
+
+
+def _entry_bounds(lines: list[str], marker: str) -> tuple[int, int] | None:
+    """Return [start, end) of the top-level YAML patch entry mentioning marker."""
+    for i, line in enumerate(lines):
+        if marker in line:
+            start = None
+            for back in range(i, -1, -1):
+                if lines[back].startswith("- id:"):
+                    start = back
+                    break
+            if start is None:
+                return None
+            end = len(lines)
+            for j in range(start + 1, len(lines)):
+                if lines[j].startswith("- id:"):
+                    end = j
+                    break
+            return start, end
+    return None
+
+
+def apply_deepseek(catalog: dict, args) -> list[str]:
+    path = Path(args.deepseek_patch).expanduser()
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+
+    bounds = _entry_bounds(lines, "dsh-llm-pi-ai")
+    if bounds is None:
+        raise SystemExit(f"deepseek harness entry 'dsh-llm-pi-ai' not found in {path}")
+    start, end = bounds
+
+    api = "openai-responses"
+    for i in range(start, end):
+        if lines[i].strip().startswith("api:"):
+            api = lines[i].split(":", 1)[1].strip()
+            break
+    proto = "responses" if "responses" in api.lower() else "chat"
+
+    models_idx = next((i for i in range(start, end) if lines[i].strip() == "models:"), None)
+    if models_idx is None:
+        raise SystemExit(f"'{path}' 的 llm-pi-ai 条目里没有 models: 节点")
+
+    indent = len(lines[models_idx]) - len(lines[models_idx].lstrip())
+    item = " " * (indent + 2)
+
+    block_end = models_idx + 1
+    while block_end < end:
+        line = lines[block_end]
+        if line.strip() and (len(line) - len(line.lstrip())) <= indent:
+            break
+        block_end += 1
+
+    models = [m for m in catalog["models"]
+              if m["protocols"][proto]
+              and (m.get("tools_ok") or {}).get(proto, True)]
+
+    block: list[str] = []
+    for m in models:
+        block.append(f"{item}- id: {m['id']}")
+        block.append(f"{item}  name: {m['id']}")
+        block.append(f"{item}  contextWindow: {m['context']}")
+
+    new_lines = lines[:models_idx + 1] + block + lines[block_end:]
+    model_ids = {m["id"] for m in models}
+
+    default_model = ""
+    dbounds = _entry_bounds(new_lines, "dsh-agent-default-model")
+    if dbounds is not None:
+        dstart, dend = dbounds
+        for i in range(dstart, dend):
+            if new_lines[i].strip().startswith("model:"):
+                current = new_lines[i].split(":", 1)[1].strip().strip("'\"")
+                if current in model_ids:
+                    default_model = current
+                elif models:
+                    default_model = models[0]["id"]
+                    prefix = new_lines[i].split("model:")[0]
+                    new_lines[i] = f"{prefix}model: {default_model}"
+                break
+
+    bak = None
+    if not args.dry_run:
+        bak = backup(path)
+        path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+
+    return [
+        f"DeepSeek Harness: {path}",
+        f"  provider api   {api} -> {len(models)} models, default={default_model or '-'}",
+        *([f"  backup         {bak.name}"] if bak else []),
+    ]
+
+
 # ---------------------------------------------------------------- verify
 
 
@@ -735,7 +828,7 @@ def cmd_apply(args) -> int:
     catalog = read_json(Path(args.catalog))
     targets = [t.strip() for t in args.targets.split(",") if t.strip()]
     if "all" in targets:
-        targets = ["opencode", "codex", "claude", "workbuddy", "msagent"]
+        targets = ["opencode", "codex", "claude", "workbuddy", "msagent", "deepseek"]
 
     report = []
     if "opencode" in targets:
@@ -748,6 +841,8 @@ def cmd_apply(args) -> int:
         report += apply_workbuddy(catalog, args)
     if "msagent" in targets:
         report += apply_msagent(catalog, args)
+    if "deepseek" in targets:
+        report += apply_deepseek(catalog, args)
 
     print(("DRY RUN - nothing written\n" if args.dry_run else "") + "\n".join(report))
     return 0
@@ -853,6 +948,35 @@ def cmd_verify(args) -> int:
     else:
         problems.append(f"msagent config not found: {ms}")
 
+    ds = Path(args.deepseek_patch).expanduser()
+    if ds.exists():
+        lines = ds.read_text(encoding="utf-8-sig").splitlines()
+        bounds = _entry_bounds(lines, "dsh-llm-pi-ai")
+        if bounds is None:
+            problems.append(f"deepseek harness entry not found: {ds}")
+        else:
+            start, end = bounds
+            api = "openai-responses"
+            for i in range(start, end):
+                if lines[i].strip().startswith("api:"):
+                    api = lines[i].split(":", 1)[1].strip()
+                    break
+            proto = "responses" if "responses" in api.lower() else "chat"
+            got = set()
+            inside = False
+            for i in range(start, end):
+                if lines[i].strip() == "models:":
+                    inside = True
+                    continue
+                if inside and lines[i].strip().startswith("- id:"):
+                    got.add(lines[i].split("- id:", 1)[1].strip())
+            expected = {m["id"] for m in catalog["models"] if m["protocols"][proto]}
+            print(f"deepseek  {len(got)} models (api={api})")
+            if got != expected:
+                problems.append(f"deepseek models mismatch: missing={sorted(expected - got)} extra={sorted(got - expected)}")
+    else:
+        problems.append(f"deepseek harness patch not found: {ds}")
+
     if problems:
         print("\nPROBLEMS:")
         for p in problems:
@@ -924,6 +1048,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="env var name msagent reads the API key from")
     p.add_argument("--msagent-default-model", default="",
                    help="model id for the 'default' alias (kept if still valid)")
+    p.add_argument("--deepseek-patch",
+                   default=str(home() / ".dsh" / "profiles" / "desktop" / "cordis.patch.yml"),
+                   help="DeepSeek Harness cordis patch file")
     p.set_defaults(func=cmd_apply)
 
     p = sub.add_parser("verify", help="check written configs against a catalog")
@@ -933,6 +1060,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--claude-settings", default=str(home() / ".claude" / "settings.json"))
     p.add_argument("--workbuddy-models", default=str(home() / ".workbuddy" / "models.json"))
     p.add_argument("--msagent-config", default=str(home() / ".msagent" / "config" / "config.llms.yml"))
+    p.add_argument("--deepseek-patch",
+                   default=str(home() / ".dsh" / "profiles" / "desktop" / "cordis.patch.yml"))
     add_policy_args(p)
     p.set_defaults(func=cmd_verify)
 

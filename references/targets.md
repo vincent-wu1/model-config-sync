@@ -7,6 +7,7 @@
 - [Claude Code](#claude-code)
 - [WorkBuddy](#workbuddy)
 - [msagent](#msagent)
+- [DeepSeek Harness](#deepseek-harness)
 - [探测结果的含义](#探测结果的含义)
 
 ## OpenCode
@@ -165,6 +166,47 @@ llms:
 - `alias` 必须唯一，是 `--model` 和会话内切换使用的名字；额外保留一条 `alias: default` 供缺省选择。
 - `version` 取自现有文件首条，避免 schema 版本漂移。
 - 写入后用 msagent 自己的 `BatchLLMConfig.from_yaml` 校验条目数，再 `msagent config --show` 确认 Model / API Key / Base URL。
+
+## DeepSeek Harness
+
+文件：`~/.dsh/profiles/desktop/cordis.patch.yml`（桌面端 profile 的 patch 层）。
+
+顶层是一个 YAML 数组，每个元素形如：
+
+```yaml
+- id: llm-pi-ai
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  config:
+    providers:
+      my-router:
+        displayName: 9Router
+        apiKeyEnv: MY_ROUTER_API_KEY
+        api: openai-responses          # 决定协议：含 responses → Responses，否则 Chat
+        baseURL: http://<host>:<port>/v1
+        models:
+          - id: gpt-6.2-sol
+            name: gpt-6.2-sol
+            contextWindow: 1050000
+```
+
+以及默认模型条目：
+
+```yaml
+- id: agent-default-model
+  name: "@deepseek-ai/dsh-agent-default-model"
+  config:
+    provider: my-router
+    model: deepseek-v4.1-flash-1017
+```
+
+要点：
+
+- 只重写 `llm-pi-ai` 条目里 `models:` 下的列表，缩进与父级对齐（当前是 10 空格 `- `、12 空格续行）。列表外的配置项一律不动。
+- 写哪些模型由 provider 的 `api` 决定：`openai-responses` 时只放 responses 可用且工具通过的模型；若是 `openai-chat` 则放 chat 侧。
+- `contextWindow` 写路由器的真实值；模型条目目前只支持 `id` / `name` / `contextWindow` 三个字段，不要臆造其它键。
+- `dsh-agent-default-model` 的 `model` 若不在新列表里，自动改成第一个模型，避免默认指向已下线模型。
+- 其它 patch 条目（`ui-*`、`ui-theme` 等）保持原样，写回时保留顺序。
+- 写入前有 `.bak-<时间戳>` 备份；写回是逐行替换，不经过 YAML 序列化，避免打乱注释与 `!!js` 表达式。
 
 ## 探测结果的含义
 

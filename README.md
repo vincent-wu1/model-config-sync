@@ -1,9 +1,9 @@
 # model-config-sync
 
-OpenCode skill that syncs a model catalog from a **MODEL CONFIG LAB** page's router into five
-coding tools at once: OpenCode, Codex, Claude Code, WorkBuddy and msagent.
+OpenCode skill that syncs a model catalog from a **MODEL CONFIG LAB** page's router into six
+coding tools at once: OpenCode, Codex, Claude Code, WorkBuddy, msagent and DeepSeek Harness.
 
-把模型实验室里的最新模型列表同步进五个编码工具的配置，重复执行只刷新模型清单，不动其它配置项。
+把模型实验室里的最新模型列表同步进六个编码工具的配置，重复执行只刷新模型清单，不动其它配置项。
 
 ## 它做什么
 
@@ -20,6 +20,7 @@ coding tools at once: OpenCode, Codex, Claude Code, WorkBuddy and msagent.
 | Claude Code | 不适用 | 只收录 anthropic 协议 + 工具调用都通过的模型 |
 | WorkBuddy | `chat-first` | 全部 chat 可用模型（含 GPT，走 chat 兼容） |
 | msagent | `chat-first` | 同上，另加一条 `default` 别名 |
+| DeepSeek Harness | 按 provider `api` | 只收录该协议（responses/chat）可用且工具通过的模型 |
 
 ## 安装
 
@@ -53,6 +54,7 @@ python scripts/sync_models.py verify
 | Claude Code | `~/.claude/settings.json`（`ANTHROPIC_DEFAULT_*` 与 `modelPicker`） |
 | WorkBuddy | `~/.workbuddy/models.json` |
 | msagent | `~/.msagent/config/config.llms.yml` |
+| DeepSeek Harness | `~/.dsh/profiles/desktop/cordis.patch.yml` |
 
 每个文件写入前都会生成 `.bak-YYYYMMDD-HHMMSS` 备份，回滚只需覆盖回去。
 
