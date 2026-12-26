@@ -155,6 +155,8 @@ llms:
   streaming: true
   request_timeout_seconds: 300.0
   context_window: 1024000
+  params:
+    reasoning_effort: medium
 ```
 
 要点：
@@ -165,6 +167,7 @@ llms:
 - 只有 `base_url` 的 host 是 `api.openai.com` 时才走 Responses API，自建/局域网端点会走 chat completions，所以只收录 `chat` 可用且策略偏好 Chat 的模型（默认 `chat-first`，包含 GPT 家族）。
 - `alias` 必须唯一，是 `--model` 和会话内切换使用的名字；额外保留一条 `alias: default` 供缺省选择。
 - `version` 取自现有文件首条，避免 schema 版本漂移。
+- 思考强度：`params.reasoning_effort` 会被 `LLMFactory` 透传给 `init_chat_model`，最终成为 ChatOpenAI 的 `reasoning_effort`；路由器 chat completions 接受 `low` / `medium` / `high` 等取值（已实测）。默认档取 `thinkingLevels` 中 `medium` → `high` → `low` 的第一个。`LLMConfig` 里还有个 `extended_reasoning` 字段，但当前版本没有任何代码读取它，写了不生效。
 - 写入后用 msagent 自己的 `BatchLLMConfig.from_yaml` 校验条目数，再 `msagent config --show` 确认 Model / API Key / Base URL。
 
 ## DeepSeek Harness
@@ -187,6 +190,10 @@ llms:
           - id: gpt-6.2-sol
             name: gpt-6.2-sol
             contextWindow: 1050000
+            reasoningEfforts:
+              off:
+              low: low
+              high: high
 ```
 
 以及默认模型条目：
@@ -203,7 +210,7 @@ llms:
 
 - 只重写 `llm-pi-ai` 条目里 `models:` 下的列表，缩进与父级对齐（当前是 10 空格 `- `、12 空格续行）。列表外的配置项一律不动。
 - 写哪些模型由 provider 的 `api` 决定：`openai-responses` 时只放 responses 可用且工具通过的模型；若是 `openai-chat` 则放 chat 侧。
-- `contextWindow` 写路由器的真实值；模型条目目前只支持 `id` / `name` / `contextWindow` 三个字段，不要臆造其它键。
+- `contextWindow` 写路由器的真实值；`reasoningEfforts` 按 `thinkingLevels` 生成：`none` 映射为 `off`（值留空），`thinkingCanDisable` 为真时也补 `off`，其余档位键和值同名。必需至少有一个非 `off` 档位，否则省略该字段。其它未验证字段不要臆造。
 - `dsh-agent-default-model` 的 `model` 若不在新列表里，自动改成第一个模型，避免默认指向已下线模型。
 - 其它 patch 条目（`ui-*`、`ui-theme` 等）保持原样，写回时保留顺序。
 - 写入前有 `.bak-<时间戳>` 备份；写回是逐行替换，不经过 YAML 序列化，避免打乱注释与 `!!js` 表达式。

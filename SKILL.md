@@ -109,8 +109,8 @@ python scripts/sync_models.py verify
 - **OpenCode**：按策略分表；偏好协议不支持时自动回退到另一张表。`tool_call` 按实际使用的协议标记。默认模型保持现有选择并自动纠正 provider 前缀；可用 `--opencode-default-model <model-id>` 指定。
 - **Codex**：只收录「策略偏好 Responses 且支持 responses」的模型（Codex 只有 Responses 传输）。
 - **Claude Code**：只收录 `anthropic = true` 且 **anthropic 协议下 tool 调用可用** 的模型，写入 `modelPicker`；与协议策略无关。四个档位优先沿用现有映射，失效才按上下文/输出能力补齐。
-- **WorkBuddy / msagent**：按各自策略筛选，且只保留 chat 能力可用的模型。msagent 额外保留一条 `alias: default`，优先沿用原 default 指向的模型，失效则取第一个；Key 通过 `api_key_env` 引用，默认 `CODEASIER_API_KEY`（可用 `--msagent-key-env` 改名）。
-- **DeepSeek Harness**：按 provider 的 `api` 字段决定协议（含 `responses` → Responses，否则 Chat），只写入该协议可用且工具调用通过的模型；`dsh-agent-default-model` 指向的模型失效时自动改成列表第一个。不改 `api`、`baseURL`、`apiKeyEnv` 和其它 patch 条目。
+- **WorkBuddy / msagent**：按各自策略筛选，且只保留 chat 能力可用的模型。msagent 额外保留一条 `alias: default`，优先沿用原 default 指向的模型，失效则取第一个；Key 通过 `api_key_env` 引用，默认 `CODEASIER_API_KEY`（可用 `--msagent-key-env` 改名）。有推理档位的模型会写 `params.reasoning_effort`（默认取 `medium` → `high` → `low` 中第一个可用档）。
+- **DeepSeek Harness**：按 provider 的 `api` 字段决定协议（含 `responses` → Responses，否则 Chat），只写入该协议可用且工具调用通过的模型；`dsh-agent-default-model` 指向的模型失效时自动改成列表第一个。每个模型按 `thinkingLevels` 写 `reasoningEfforts`（`none` 映射为 `off`，`thinkingCanDisable` 时补 `off`）。不改 `api`、`baseURL`、`apiKeyEnv` 和其它 patch 条目。
 
 模型带 `[1m]` 后缀仅当其上下文 ≥ 1,000,000，避免给 500k 模型强行套长上下文别名。
 

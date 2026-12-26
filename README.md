@@ -61,6 +61,7 @@ python scripts/sync_models.py verify
 ## 设计要点
 
 - **能力靠探测，不靠名字**：一个模型能不能用于某工具，由实测请求决定，而不是看模型名或厂商宣传。工具调用能力也单独探测（例如 Anthropic 协议下 tools 转换有问题的模型会被 Claude Code 排除）。
+- **思考强度随目录写入**：OpenCode 用 `variants`，Codex 用 `supported_reasoning_levels`，WorkBuddy 用 `reasoning.supportedEfforts`，msagent 用 `params.reasoning_effort`，DeepSeek Harness 用 `reasoningEfforts`（`none` 映射为 `off`）。
 - **协议归属可固化也可覆盖**：`DEFAULT_PROTOCOL_POLICY` 与 `DEFAULT_TOOL_POLICIES` 是长期策略；`--protocol-policy` / `--*-policy` 只用于单次覆盖。
 - **默认模型不会被默默改坏**：默认模型失效时自动回退，并纠正 provider 前缀。
 - **仓库不含任何密钥 / 内网地址**：Key 通过 `CODEASIER_API_KEY` 传入，端点通过 `MODEL_ROUTER_BASE_URL` 传入。

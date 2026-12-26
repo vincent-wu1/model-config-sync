@@ -126,6 +126,33 @@ def policy_for(args, tool: str) -> str:
     return getattr(args, f"{tool}_policy", "") or args.protocol_policy
 
 
+def resolve_default_effort(levels: list[str]) -> str:
+    """Pick a sensible default reasoning effort from the router's thinkingLevels."""
+    for lv in ("medium", "high", "low"):
+        if lv in levels:
+            return lv
+    for lv in levels:
+        if lv and lv != "none":
+            return lv
+    return ""
+
+
+def deepseek_efforts(model: dict) -> dict | None:
+    """Build DeepSeek Harness `reasoningEfforts`: level -> wire spelling, off -> null."""
+    levels = model.get("thinking_levels") or []
+    if not model.get("reasoning") or not levels:
+        return None
+    out: dict[str, str | None] = {}
+    for lv in levels:
+        key = "off" if lv == "none" else lv
+        out[key] = None if key == "off" else lv
+    if model.get("thinking_can_disable") and "off" not in out:
+        out["off"] = None
+    if not any(k != "off" for k in out):
+        return None
+    return out
+
+
 def get_json(base: str, path: str, api_key: str, timeout: int = 30) -> dict:
     url = base.rstrip("/") + path
     req = urllib.request.Request(
@@ -676,6 +703,11 @@ def msagent_yaml(entries: list[dict]) -> str:
                     "max_tokens", "temperature", "streaming",
                     "request_timeout_seconds", "context_window"):
             lines.append(f"  {key}: {entry[key]}")
+        params = entry.get("params")
+        if params:
+            lines.append("  params:")
+            for key, value in params.items():
+                lines.append(f"    {key}: {value}")
     return "\n".join(lines) + "\n"
 
 
@@ -694,7 +726,7 @@ def apply_msagent(catalog: dict, args) -> list[str]:
     base_url = catalog["base_url"].rstrip("/") + "/v1"
 
     def entry(model: dict, alias: str) -> dict:
-        return {
+        item = {
             "version": version,
             "provider": "openai",
             "alias": alias,
@@ -707,6 +739,10 @@ def apply_msagent(catalog: dict, args) -> list[str]:
             "request_timeout_seconds": "300.0",
             "context_window": model["context"],
         }
+        effort = resolve_default_effort(model["thinking_levels"]) if model["reasoning"] else ""
+        if effort:
+            item["params"] = {"reasoning_effort": effort}
+        return item
 
     default_model = next(m for m in models if m["id"] == default_id)
     entries = [entry(default_model, "default")]
@@ -790,6 +826,11 @@ def apply_deepseek(catalog: dict, args) -> list[str]:
         block.append(f"{item}- id: {m['id']}")
         block.append(f"{item}  name: {m['id']}")
         block.append(f"{item}  contextWindow: {m['context']}")
+        efforts = deepseek_efforts(m)
+        if efforts:
+            block.append(f"{item}  reasoningEfforts:")
+            for level, wire in efforts.items():
+                block.append(f"{item}    {level}: {wire}" if wire else f"{item}    {level}:")
 
     new_lines = lines[:models_idx + 1] + block + lines[block_end:]
     model_ids = {m["id"] for m in models}
